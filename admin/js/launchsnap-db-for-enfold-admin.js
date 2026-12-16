@@ -7,3 +7,9 @@ function submit_lse(){
 	}
 	window.location = url;
 }
+
+jQuery(document).on('click', '.launchsnap-db-delete-entry', function (event) {
+	if (!window.confirm(this.dataset.confirm)) {
+		event.preventDefault();
+	}
+});

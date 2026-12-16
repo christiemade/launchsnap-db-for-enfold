@@ -139,6 +139,7 @@ class Launchsnap_Db {
 
 		//Save all other additionals values here
 		$this->loader->add_action('admin_init', $plugin_admin,'handle_export_request');
+		$this->loader->add_action( 'admin_post_launchsnap_db_delete_entry', $plugin_admin, 'handle_delete_entry_request' );
 
 		//Create our own class for forms
 		//$this->loader->add_action('after_setup_theme', $plugin_admin,'lse_form_class',20);

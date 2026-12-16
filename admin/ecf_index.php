@@ -16,10 +16,13 @@ function launchsnap_db_admin_page(){
 	//Get all existing contact form list
 	$form_list = launchsnap_db_get_form_list();
 	$fid = '';
+	$selected_form_id = isset( $_GET['fp_id'] ) && is_string( $_GET['fp_id'] )
+		? absint( wp_unslash( $_GET['fp_id'] ) )
+		: 0;
 
 	//Get selected Form Page Id value
-	if(isset($_GET['fp_id']) && !empty($_GET['fp_id'])){
-		$fid = absint( wp_unslash( $_GET['fp_id'] ) );
+	if ( $selected_form_id ) {
+		$fid = $selected_form_id;
 		$results = $GLOBALS['launchsnap_db_list']->postTitle($fid);
 	} else {
 		$results = $GLOBALS['launchsnap_db_list']->all(); 
@@ -33,14 +36,19 @@ function launchsnap_db_admin_page(){
     }
 	}
 
-	//Get all form names which entry store in DB
-	
-	//Get table name for data entry
+	$delete_status = isset( $_GET['launchsnap_db_delete_status'] ) && is_string( $_GET['launchsnap_db_delete_status'] )
+		? sanitize_key( wp_unslash( $_GET['launchsnap_db_delete_status'] ) )
+		: '';
 
 	?><div class="wrap">
 		<h2><?php
 			esc_html_e('View Form Information', 'launchsnap-db-for-enfold');
 		?></h2>
+		<?php if ( 'deleted' === $delete_status ) : ?>
+			<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Entry deleted.', 'launchsnap-db-for-enfold' ); ?></p></div>
+		<?php elseif ( 'failed' === $delete_status ) : ?>
+			<div class="notice notice-error is-dismissible"><p><?php esc_html_e( 'The entry could not be deleted. It may have already been removed.', 'launchsnap-db-for-enfold' ); ?></p></div>
+		<?php endif; ?>
 	</div>
 	<div class="wrap select-specific">
 		<table class="form-table inner-row">
@@ -73,14 +81,15 @@ function launchsnap_db_admin_page(){
 	$items_per_page = 30;
 
 	//Get current page information from  query
-	$page = isset( $_GET['cpage'] )
+	$page = isset( $_GET['cpage'] ) && is_string( $_GET['cpage'] )
     ? max( 1, absint( wp_unslash( $_GET['cpage'] ) ) )
     : 1;
 
-	//Setup offset related value here
-	$offset = ($page - 1) * $items_per_page;
-
 	$total = sizeof($results);
+	$total_pages = (int) ceil( $total / $items_per_page );
+	$page = min( $page, max( 1, $total_pages ) );
+	$offset = ( $page - 1 ) * $items_per_page;
+	$delete_url = admin_url( 'admin-post.php?action=launchsnap_db_delete_entry' );
 
 	$data_sorted = array();
 
@@ -95,6 +104,8 @@ function launchsnap_db_admin_page(){
 				<input type="hidden" name="page" value="form-contacts">
 				<input type="hidden" name="fid" value="<?php echo esc_html($fid); ?>">
 				<input type="hidden" name="_wpnonce" value="<?php echo esc_html(wp_create_nonce('lse-action-nonce')); ?>">
+				<input type="hidden" name="launchsnap_db_form_id" value="<?php echo esc_attr( $selected_form_id ); ?>">
+				<?php wp_nonce_field( 'launchsnap_db_delete_entry', 'launchsnap_db_delete_nonce', false ); ?>
 				
 					<div class="span12 bulk-actions">
 					<div class="tablenav top">
@@ -113,14 +124,19 @@ function launchsnap_db_admin_page(){
 									// Build the base URL with all preserved args
 									$base = add_query_arg( 'cpage', '%#%', admin_url( 'admin.php?page=form-contacts' ) );
 
+									$clear_delete_status = static function ( $url ) {
+										return remove_query_arg( 'launchsnap_db_delete_status', $url );
+									};
+									add_filter( 'paginate_links', $clear_delete_status );
 									$nav = paginate_links( array(
 										'base'      => $base,
 										'format'    => '', // leave empty, we're already handling it in base
 										'prev_text' => __('&laquo;', 'launchsnap-db-for-enfold'),
 										'next_text' => __('&raquo;', 'launchsnap-db-for-enfold'),
-										'total'     => ceil($total / $items_per_page),
+										'total'     => $total_pages,
 										'current'   => $page,
 									) );
+									remove_filter( 'paginate_links', $clear_delete_status );
 
 									echo wp_kses_post( $nav );
 
@@ -145,7 +161,9 @@ function launchsnap_db_admin_page(){
 									foreach ($fields as $k => $v){
 										echo '<th class="manage-column" data-key="'.esc_html($v,'launchsnap-db-for-enfold').'">'.esc_html($v,'launchsnap-db-for-enfold').'</th>';
 									}
-								?></tr>
+								?>
+									<th scope="col" class="manage-column"><?php esc_html_e( 'Actions', 'launchsnap-db-for-enfold' ); ?></th>
+								</tr>
 							</thead>
 							<tbody><?php
 
@@ -160,12 +178,23 @@ function launchsnap_db_admin_page(){
 											echo '<td data-head="">'. esc_html($v2,'launchsnap-db-for-enfold'). '</td>';
 										}//Close foreach
 										echo '<td data-head="">'. esc_html($v->contact_time,'launchsnap-db-for-enfold'). '</td>';
+										?>
+										<td>
+											<button type="submit" class="button button-small launchsnap-db-delete-entry"
+												formaction="<?php echo esc_url( $delete_url ); ?>" name="launchsnap_db_delete_id"
+												value="<?php echo esc_attr( (int) $v->id ); ?>"
+												aria-label="<?php echo esc_attr( sprintf( __( 'Delete entry %d', 'launchsnap-db-for-enfold' ), (int) $v->id ) ); ?>"
+												data-confirm="<?php esc_attr_e( 'Permanently delete this entry?', 'launchsnap-db-for-enfold' ); ?>">
+												<?php esc_html_e( 'Delete', 'launchsnap-db-for-enfold' ); ?>
+											</button>
+										</td>
+										<?php
 										echo '</tr>';
 									}//Close foreach
 								}
 								else{
 									?><tr><?php
-										$span = count($fields) + 2;
+										$span = count($fields) + 1;
 										?><td colspan="<?php echo esc_html($span); ?>">
 											<?php esc_html_e('No records found.','launchsnap-db-for-enfold');  ?>
 										</td><?php
@@ -178,7 +207,9 @@ function launchsnap_db_admin_page(){
                                         // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 										echo '<th class="manage-column" data-key="'.esc_html($v,'launchsnap-db-for-enfold').'">'.esc_html($v,'launchsnap-db-for-enfold').'</th>';
 									}
-								?></tr>
+								?>
+									<th scope="col" class="manage-column"><?php esc_html_e( 'Actions', 'launchsnap-db-for-enfold' ); ?></th>
+								</tr>
 							</tfoot>
 						</table>
 					</div>

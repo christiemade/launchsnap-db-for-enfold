@@ -115,6 +115,72 @@ class Launchsnap_Db_Admin
 	}
 
 	/**
+	 * Delete one submitted entry and return to the list.
+	 */
+	public function handle_delete_entry_request() {
+		global $wpdb;
+
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You cannot delete this entry.', 'launchsnap-db-for-enfold' ), '', array( 'response' => 403 ) );
+		}
+
+		check_admin_referer( 'launchsnap_db_delete_entry', 'launchsnap_db_delete_nonce' );
+
+		$entry_id = filter_var(
+			wp_unslash( $_POST['launchsnap_db_delete_id'] ?? '' ),
+			FILTER_VALIDATE_INT,
+			array( 'options' => array( 'min_range' => 1 ) )
+		);
+		if ( false === $entry_id ) {
+			wp_die( esc_html__( 'Invalid entry ID.', 'launchsnap-db-for-enfold' ), '', array( 'response' => 400 ) );
+		}
+
+		$form_id = isset( $_POST['launchsnap_db_form_id'] ) && is_string( $_POST['launchsnap_db_form_id'] )
+			? absint( wp_unslash( $_POST['launchsnap_db_form_id'] ) )
+			: 0;
+		$page = isset( $_POST['cpage'] ) && is_string( $_POST['cpage'] )
+			? max( 1, absint( wp_unslash( $_POST['cpage'] ) ) )
+			: 1;
+
+		// The form filter points to the group's oldest entry. Find its replacement before deleting it.
+		if ( $form_id === $entry_id ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read the current form group from the plugin-owned table.
+			$replacement_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT MIN(id) FROM {$wpdb->prefix}ecf
+					WHERE id <> %d AND page = (SELECT page FROM {$wpdb->prefix}ecf WHERE id = %d)",
+					$entry_id,
+					$entry_id
+				)
+			);
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Delete from the plugin-owned entries table.
+		$deleted = $wpdb->delete( $wpdb->prefix . 'ecf', array( 'id' => $entry_id ), array( '%d' ) );
+
+		if ( false !== $deleted && $form_id === $entry_id ) {
+			$form_id = $replacement_id;
+			if ( 0 === $form_id ) {
+				$page = 1;
+			}
+		}
+
+		$args = array(
+			'page'                        => 'form-contacts',
+			'launchsnap_db_delete_status' => 1 === $deleted ? 'deleted' : 'failed',
+		);
+		if ( $form_id ) {
+			$args['fp_id'] = $form_id;
+		}
+		if ( $page > 1 ) {
+			$args['cpage'] = $page;
+		}
+
+		wp_safe_redirect( add_query_arg( $args, admin_url( 'admin.php' ) ), 303 );
+		exit;
+	}
+
+	/**
 	 * Export options callback
 	 */
 	public function handle_export_request()
