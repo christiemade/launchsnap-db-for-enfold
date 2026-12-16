@@ -1,7 +1,7 @@
 <?php
 /*
 Plugin Name: LaunchSnap Form DB for Enfold
-Version: 1.0.1
+Version: 1.0.2
 Description: Save All Entries from Enfold Forms
 Requires at least: 5.3
 Requires PHP: 8.1

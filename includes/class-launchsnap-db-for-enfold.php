@@ -73,7 +73,7 @@ class Launchsnap_Db {
 	public function __construct() {
 
 		$this->plugin_name = 'launchsnap-db-for-enfold';
-		$this->version = '1.0.1';
+		$this->version = '1.0.2';
 		$this->load_dependencies();
 		$this->define_admin_hooks();
 
